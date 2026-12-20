@@ -1,0 +1,17 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+  body {
+    @apply bg-[#F7F5F0] text-[#1F2937] font-sans antialiased selection:bg-[#14534B] selection:text-white;
+  }
+}
+
+.editorial-prose {
+  max-width: 68ch;
+  line-height: 1.7;
+}

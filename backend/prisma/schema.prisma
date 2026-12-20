@@ -1,0 +1,319 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  admin
+  petugas
+  mahasiswa
+}
+
+enum BookCopyStatus {
+  tersedia
+  dibooking
+  dipinjam
+  rusak_hilang
+}
+
+enum BookingStatus {
+  aktif
+  selesai
+  batal
+  hangus
+}
+
+enum ReturnCondition {
+  bagus
+  rusak_ringan
+  rusak_berat
+  hilang
+}
+
+enum LoanStatus {
+  aktif
+  terlambat
+  kembali
+}
+
+enum FineType {
+  keterlambatan
+  rusak_ringan
+  rusak_berat
+  hilang
+}
+
+enum WaitlistStatus {
+  waiting
+  notified
+  fulfilled
+  cancelled
+}
+
+enum BookRequestStatus {
+  diajukan
+  ditinjau
+  disetujui
+  ditolak
+  tersedia
+}
+
+enum NotificationType {
+  due_h2
+  due_h1
+  overdue
+  waitlist
+  booking
+  fine
+  system
+}
+
+model User {
+  id               Int       @id @default(autoincrement())
+  nim              String    @unique @db.VarChar(50)
+  name             String    @db.VarChar(150)
+  email            String    @unique @db.VarChar(150)
+  whatsappNumber   String    @map("whatsapp_number") @db.VarChar(30)
+  password         String    @db.VarChar(255)
+  role             Role      @default(mahasiswa)
+  isBlocked        Boolean   @default(false) @map("is_blocked")
+  dailyCancelCount Int       @default(0) @map("daily_cancel_count")
+  lastCancelDate   DateTime? @map("last_cancel_date") @db.Date
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  bookings       Booking[]
+  loans          Loan[]         @relation("UserLoans")
+  verifiedLoans  Loan[]         @relation("PetugasVerifiedLoans")
+  confirmedFines Fine[]         @relation("PetugasConfirmedFines")
+  reviews        Review[]
+  waitlists      WaitingList[]
+  bookRequests   BookRequest[]
+  notifications  Notification[]
+
+  @@index([role])
+  @@index([isBlocked])
+  @@map("users")
+}
+
+model Category {
+  id          Int      @id @default(autoincrement())
+  name        String   @unique @db.VarChar(100)
+  slug        String   @unique @db.VarChar(120)
+  description String?  @db.Text
+  colorAccent String   @default("#14534B") @map("color_accent") @db.VarChar(20)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  books Book[]
+
+  @@map("categories")
+}
+
+model Book {
+  id              Int      @id @default(autoincrement())
+  categoryId      Int?     @map("category_id")
+  googleBooksId   String?  @unique @map("google_books_id") @db.VarChar(100)
+  title           String   @db.VarChar(255)
+  author          String   @db.VarChar(255)
+  publisher       String?  @db.VarChar(200)
+  publicationYear Int?     @map("publication_year")
+  publishedDate   String?  @map("published_date") @db.VarChar(40)
+  isbn            String?  @unique @db.VarChar(50)
+  language        String?  @default("id") @db.VarChar(20)
+  pageCount       Int?     @map("page_count")
+  categoryProdi   String   @map("category_prodi") @db.VarChar(120)
+  tags            String?  @db.VarChar(255)
+  rackLocation    String   @map("rack_location") @db.VarChar(80)
+  synopsis        String?  @db.Text
+  coverImage      String?  @map("cover_image") @db.VarChar(500)
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  category  Category?     @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  copies    BookCopy[]
+  reviews   Review[]
+  waitlists WaitingList[]
+
+  @@index([title])
+  @@index([author])
+  @@index([categoryProdi])
+  @@index([categoryId])
+  @@index([createdAt])
+  @@map("books")
+}
+
+model BookCopy {
+  id            Int            @id @default(autoincrement())
+  bookId        Int            @map("book_id")
+  inventoryCode String         @unique @map("inventory_code") @db.VarChar(80)
+  qrCodeHash    String         @unique @map("qr_code_hash") @db.VarChar(120)
+  rackLocation  String?        @map("rack_location") @db.VarChar(80)
+  status        BookCopyStatus @default(tersedia)
+  notes         String?        @db.Text
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+
+  book     Book      @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  bookings Booking[]
+  loans    Loan[]
+
+  @@index([bookId])
+  @@index([status])
+  @@map("book_copies")
+}
+
+model Booking {
+  id          Int           @id @default(autoincrement())
+  bookingCode String        @unique @map("booking_code") @db.VarChar(60)
+  userId      Int           @map("user_id")
+  bookCopyId  Int           @map("book_copy_id")
+  bookedAt    DateTime      @default(now()) @map("booked_at")
+  expiresAt   DateTime      @map("expires_at")
+  status      BookingStatus @default(aktif)
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bookCopy BookCopy @relation(fields: [bookCopyId], references: [id], onDelete: Cascade)
+  loan     Loan?
+
+  @@index([userId, status])
+  @@index([bookCopyId, status])
+  @@index([expiresAt, status])
+  @@map("bookings")
+}
+
+model Loan {
+  id                  Int              @id @default(autoincrement())
+  userId              Int              @map("user_id")
+  bookCopyId          Int              @map("book_copy_id")
+  verifiedByPetugasId Int?             @map("verified_by_petugas_id")
+  bookingId           Int?             @unique @map("booking_id")
+  loanDate            DateTime         @default(now()) @map("loan_date")
+  dueDate             DateTime         @map("due_date")
+  extensionCount      Int              @default(0) @map("extension_count")
+  returnedAt          DateTime?        @map("returned_at")
+  returnCondition     ReturnCondition? @map("return_condition")
+  status              LoanStatus       @default(aktif)
+  createdAt           DateTime         @default(now()) @map("created_at")
+  updatedAt           DateTime         @updatedAt @map("updated_at")
+
+  user              User     @relation("UserLoans", fields: [userId], references: [id], onDelete: Cascade)
+  bookCopy          BookCopy @relation(fields: [bookCopyId], references: [id], onDelete: Cascade)
+  verifiedByPetugas User?    @relation("PetugasVerifiedLoans", fields: [verifiedByPetugasId], references: [id], onDelete: SetNull)
+  booking           Booking? @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  fine              Fine?
+
+  @@index([userId, status])
+  @@index([bookCopyId, status])
+  @@index([dueDate, status])
+  @@map("loans")
+}
+
+model Fine {
+  id                   Int       @id @default(autoincrement())
+  loanId               Int       @unique @map("loan_id")
+  fineType             FineType  @default(keterlambatan) @map("fine_type")
+  daysLate             Int       @default(0) @map("days_late")
+  totalAmount          Int       @default(0) @map("total_amount")
+  replacementNote      String?   @map("replacement_note") @db.Text
+  isPaid               Boolean   @default(false) @map("is_paid")
+  paidAt               DateTime? @map("paid_at")
+  confirmedByPetugasId Int?      @map("confirmed_by_petugas_id")
+  createdAt            DateTime  @default(now()) @map("created_at")
+  updatedAt            DateTime  @updatedAt @map("updated_at")
+
+  loan               Loan  @relation(fields: [loanId], references: [id], onDelete: Cascade)
+  confirmedByPetugas User? @relation("PetugasConfirmedFines", fields: [confirmedByPetugasId], references: [id], onDelete: SetNull)
+
+  @@index([isPaid])
+  @@index([fineType])
+  @@map("fines")
+}
+
+model Review {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  bookId    Int      @map("book_id")
+  rating    Int
+  comment   String   @db.Text
+  isHidden  Boolean  @default(false) @map("is_hidden")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book Book @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, bookId])
+  @@index([bookId, isHidden])
+  @@map("reviews")
+}
+
+model WaitingList {
+  id         Int            @id @default(autoincrement())
+  userId     Int            @map("user_id")
+  bookId     Int            @map("book_id")
+  status     WaitlistStatus @default(waiting)
+  isNotified Boolean        @default(false) @map("is_notified")
+  notifiedAt DateTime?      @map("notified_at")
+  createdAt  DateTime       @default(now()) @map("created_at")
+  updatedAt  DateTime       @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book Book @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@index([bookId, status, createdAt])
+  @@index([userId, status])
+  @@map("waiting_lists")
+}
+
+model BookRequest {
+  id           Int               @id @default(autoincrement())
+  userId       Int               @map("user_id")
+  title        String            @db.VarChar(255)
+  author       String            @db.VarChar(200)
+  publisher    String?           @db.VarChar(200)
+  reasonCourse String?           @map("reason_course") @db.Text
+  adminNotes   String?           @map("admin_notes") @db.Text
+  status       BookRequestStatus @default(diajukan)
+  createdAt    DateTime          @default(now()) @map("created_at")
+  updatedAt    DateTime          @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+  @@index([userId])
+  @@map("book_requests")
+}
+
+model Notification {
+  id        Int              @id @default(autoincrement())
+  userId    Int              @map("user_id")
+  type      NotificationType @default(system)
+  title     String           @db.VarChar(200)
+  message   String           @db.Text
+  channel   String           @default("in_app") @db.VarChar(30)
+  isRead    Boolean          @default(false) @map("is_read")
+  createdAt DateTime         @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+  @@index([createdAt])
+  @@map("notifications")
+}
+
+model SystemSetting {
+  id          Int      @id @default(autoincrement())
+  key         String   @unique @db.VarChar(100)
+  value       String   @db.Text
+  description String?  @db.VarChar(255)
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("system_settings")
+}

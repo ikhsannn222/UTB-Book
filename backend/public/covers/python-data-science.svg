@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 600" width="420" height="600">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0F3F39"/>
+      <stop offset="100%" stop-color="#14534B"/>
+    </linearGradient>
+  </defs>
+  <rect width="420" height="600" fill="url(#bg)"/>
+  <g fill="#F59E0B" fill-opacity="0.22">
+    <rect x="64" y="420" width="32" height="58" rx="6"/>
+    <rect x="112" y="388" width="32" height="90" rx="6"/>
+    <rect x="160" y="355" width="32" height="123" rx="6"/>
+    <rect x="208" y="395" width="32" height="83" rx="6"/>
+    <rect x="256" y="330" width="32" height="148" rx="6"/>
+    <rect x="304" y="305" width="32" height="173" rx="6"/>
+  </g>
+  <polyline points="80,408 128,376 176,342 224,382 272,318 320,292" fill="none" stroke="#FCD34D" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="34" y="34" width="352" height="532" rx="14" fill="none" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="1.5"/>
+  <rect x="52" y="64" width="136" height="28" rx="14" fill="#F59E0B"/>
+  <text x="120" y="82" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="700" fill="#0F3F39" letter-spacing="1.2">DATA SCIENCE &amp; AI</text>
+  <text x="52" y="156" font-family="Georgia, serif" font-size="40" font-weight="700" fill="#FCD34D">Python</text>
+  <text x="52" y="202" font-family="Georgia, serif" font-size="36" font-weight="700" fill="#FFFFFF">untuk Data</text>
+  <text x="52" y="246" font-family="Georgia, serif" font-size="36" font-weight="700" fill="#FFFFFF">Science</text>
+  <rect x="52" y="270" width="64" height="4" rx="2" fill="#F59E0B"/>
+  <text x="52" y="518" font-family="sans-serif" font-size="18" font-weight="700" fill="#FFFFFF">Budi Raharjo</text>
+  <text x="52" y="544" font-family="sans-serif" font-size="12" fill="#99F6E4" letter-spacing="1">INFORMATIKA • 2023</text>
+</svg>

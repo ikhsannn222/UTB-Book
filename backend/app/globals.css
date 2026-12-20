@@ -1,0 +1,45 @@
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-[#F7F5F0] text-[#1F2937] font-sans antialiased;
+  }
+}
+
+/* REVISI WAJIB #11: Pastikan kamera QR scanner TIDAK mirrored */
+.qr-scanner-no-mirror video,
+#qr-reader-container video,
+[id^="utb-qr-reader"] video {
+  transform: scaleX(1) !important;
+  -webkit-transform: scaleX(1) !important;
+  object-fit: cover;
+  border-radius: 0.75rem;
+}
+
+/* Format cetak stiker label QR Buku yang rapi */
+@media print {
+  body {
+    background: #ffffff !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  .qr-label-grid {
+    display: grid !important;
+    grid-template-columns: repeat(3, 1fr) !important;
+    gap: 10px !important;
+  }
+  .qr-label-card {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    border: 1.5px solid #14534B !important;
+    box-shadow: none !important;
+  }
+}
