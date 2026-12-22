@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowLeft, ArrowRight, Library, Lock, User } from 'lucide-react';
 import { useAuthStore } from '../stores/useAuthStore';
@@ -73,6 +73,7 @@ export default function LoginPage() {
                 <input
                   type="text"
                   required
+                  autoComplete="username"
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
                   placeholder="Contoh: 25552011153"
@@ -90,6 +91,7 @@ export default function LoginPage() {
                 <input
                   type="password"
                   required
+                  autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
@@ -109,10 +111,8 @@ export default function LoginPage() {
           </form>
 
           <p className="mt-5 text-center text-xs text-stone-500">
-            Belum memiliki akun perpustakaan?{' '}
-            <Link to="/register" className="font-bold text-[#14534B] hover:underline">
-              Daftar Mandiri
-            </Link>
+            Akun mahasiswa sudah terdaftar menggunakan NIM &amp; email kampus UTB. Hubungi petugas
+            perpustakaan jika mengalami kendala akses.
           </p>
 
           {/* Akun Demo Mahasiswa dari PDF hal. 20 */}

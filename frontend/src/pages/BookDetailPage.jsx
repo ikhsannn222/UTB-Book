@@ -26,7 +26,7 @@ import StatusPill from '../components/StatusPill';
 export default function BookDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { user, fetchMe } = useAuthStore();
+  const { user, summary, fetchMe } = useAuthStore();
   const reviewsRef = useRef(null);
 
   const [book, setBook] = useState(null);
@@ -252,10 +252,40 @@ export default function BookDetailPage() {
                 </button>
               )}
 
-              <span className="text-xs text-stone-500">
-                Stok tersedia: <strong className="text-[#14534B]">{available}</strong> dari{' '}
-                <strong>{total}</strong> eksemplar
-              </span>
+              <div className="flex flex-wrap items-center gap-2.5 text-xs">
+                <span className="rounded-full border border-stone-200 bg-white px-3.5 py-1.5 text-stone-600">
+                  Stok tersedia: <strong className="text-[#14534B]">{available}</strong> dari{' '}
+                  <strong>{total}</strong> eksemplar
+                </span>
+
+                {/* POIN 2: Tampilkan Kuota Pinjaman Mahasiswa secara jelas di halaman Detail Buku */}
+                {user && user.role === 'mahasiswa' && (() => {
+                  const used = ctx?.quotaUsed ?? summary?.quotaUsed ?? 0;
+                  const max = ctx?.quotaMax ?? summary?.quotaMax ?? 2;
+                  const remaining = Math.max(max - used, 0);
+                  const isFull = remaining === 0;
+                  return (
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 font-bold ${
+                        ctx?.isBlocked || user.isBlocked
+                          ? 'border-red-200 bg-red-50 text-red-700'
+                          : isFull
+                          ? 'border-amber-300 bg-amber-50 text-amber-800'
+                          : 'border-[#14534B]/25 bg-[#E7F2F0] text-[#14534B]'
+                      }`}
+                    >
+                      Kuota Pinjam Anda: {used} / {max} buku
+                      <span className="font-medium opacity-80">
+                        {ctx?.isBlocked || user.isBlocked
+                          ? '(Akun Terblokir)'
+                          : isFull
+                          ? '(Penuh)'
+                          : `(Sisa ${remaining} slot)`}
+                      </span>
+                    </span>
+                  );
+                })()}
+              </div>
             </div>
           </div>
         </div>

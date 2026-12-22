@@ -8,8 +8,8 @@ const AdminContext = createContext(null);
 export async function apiFetch(url, options = {}) {
   const isFormData = options.body instanceof FormData;
   const headers = isFormData
-    ? { ...(options.headers || {}) }
-    : { 'Content-Type': 'application/json', ...(options.headers || {}) };
+    ? { 'x-utb-portal': 'staff', ...(options.headers || {}) }
+    : { 'Content-Type': 'application/json', 'x-utb-portal': 'staff', ...(options.headers || {}) };
 
   const res = await fetch(url, {
     credentials: 'include',

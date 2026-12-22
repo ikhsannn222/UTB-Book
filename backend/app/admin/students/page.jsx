@@ -1,16 +1,30 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Search, ShieldOff, ShieldCheck, RotateCcw } from 'lucide-react';
-import { apiFetch } from '@/components/AdminContext';
+import { Search, ShieldOff, ShieldCheck, RotateCcw, Plus } from 'lucide-react';
+import { apiFetch, useAdmin } from '@/components/AdminContext';
 import StatusBadge from '@/components/StatusBadge';
+import Modal from '@/components/Modal';
 import { confirmAction, showError, showSuccess } from '@/components/SwalHelper';
 
+const EMPTY_STUDENT = {
+  nim: '',
+  name: '',
+  email: '',
+  whatsappNumber: '',
+  password: '',
+  role: 'mahasiswa',
+};
+
 export default function AdminStudentsPage() {
+  const { user } = useAdmin();
   const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [blockedFilter, setBlockedFilter] = useState('');
+  const [addOpen, setAddOpen] = useState(false);
+  const [form, setForm] = useState(EMPTY_STUDENT);
+  const [saving, setSaving] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -30,6 +44,25 @@ export default function AdminStudentsPage() {
   useEffect(() => {
     load();
   }, [blockedFilter]);
+
+  const handleAddStudent = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      await apiFetch('/api/users', {
+        method: 'POST',
+        body: JSON.stringify({ ...form, role: 'mahasiswa' }),
+      });
+      await showSuccess('Mahasiswa Ditambahkan', 'Akun mahasiswa baru & QR Anggota siap digunakan.');
+      setAddOpen(false);
+      setForm(EMPTY_STUDENT);
+      load();
+    } catch (err) {
+      showError('Gagal Menambah Mahasiswa', err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const toggleBlock = async (s) => {
     const yes = await confirmAction({
@@ -98,6 +131,19 @@ export default function AdminStudentsPage() {
             Cari
           </button>
         </form>
+
+        {user?.role === 'admin' && (
+          <button
+            type="button"
+            onClick={() => {
+              setForm(EMPTY_STUDENT);
+              setAddOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#14534B] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#0F3F39]"
+          >
+            <Plus className="h-4 w-4" /> Tambah Mahasiswa
+          </button>
+        )}
       </div>
 
       <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden">
@@ -105,7 +151,7 @@ export default function AdminStudentsPage() {
           <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-stone-200 bg-[#FBF9F5] text-xs font-bold uppercase text-stone-500">
-                <th className="px-5 py-3.5">Mahasiswa & NIM</th>
+                <th className="px-5 py-3.5">Mahasiswa &amp; NIM</th>
                 <th className="px-4 py-3.5">Kontak</th>
                 <th className="px-4 py-3.5">Kuota Aktif</th>
                 <th className="px-4 py-3.5">Batal Harian</th>
@@ -181,6 +227,89 @@ export default function AdminStudentsPage() {
           </table>
         </div>
       </div>
+
+      {/* Modal Tambah Mahasiswa (Admin Only) */}
+      <Modal
+        open={addOpen}
+        onClose={() => setAddOpen(false)}
+        title="Tambah Akun Mahasiswa UTB"
+        subtitle="Data mahasiswa baru akan otomatis memiliki QR Anggota berdasarkan NIM."
+        maxWidth="max-w-lg"
+      >
+        <form onSubmit={handleAddStudent} className="space-y-3.5">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-stone-600">NIM *</label>
+              <input
+                required
+                value={form.nim}
+                onChange={(e) => setForm({ ...form, nim: e.target.value })}
+                placeholder="25552011201"
+                className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm font-mono"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-stone-600">No. WhatsApp *</label>
+              <input
+                required
+                value={form.whatsappNumber}
+                onChange={(e) => setForm({ ...form, whatsappNumber: e.target.value })}
+                placeholder="081234567890"
+                className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-stone-600">Nama Lengkap *</label>
+            <input
+              required
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+              className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-stone-600">Email Kampus *</label>
+            <input
+              type="email"
+              required
+              value={form.email}
+              onChange={(e) => setForm({ ...form, email: e.target.value })}
+              placeholder="25552011201@utb.ac.id"
+              className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-stone-600">Kata Sandi Awal *</label>
+            <input
+              type="password"
+              required
+              minLength={6}
+              autoComplete="new-password"
+              value={form.password}
+              onChange={(e) => setForm({ ...form, password: e.target.value })}
+              placeholder="Minimal 6 karakter"
+              className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setAddOpen(false)}
+              className="rounded-xl border border-stone-200 px-4 py-2 text-sm font-semibold"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="rounded-xl bg-[#14534B] px-5 py-2 text-sm font-semibold text-white hover:bg-[#0F3F39]"
+            >
+              {saving ? 'Menyimpan...' : 'Simpan Mahasiswa'}
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

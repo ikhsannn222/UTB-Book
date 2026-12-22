@@ -56,16 +56,20 @@ export default function QrScannerBox({
           qrbox: { width: 220, height: 220 },
           disableFlip: true, // mencegah mirroring internal
         },
-        (decodedText) => {
+        async (decodedText) => {
           const now = Date.now();
           if (
             decodedText === lastScannedRef.current.text &&
-            now - lastScannedRef.current.time < 2200
+            now - lastScannedRef.current.time < 3500
           ) {
             return;
           }
+          // Jangan proses ulang ketika SweetAlert2 modal sedang tampil
+          if (document.querySelector('.swal2-container')) {
+            return;
+          }
           lastScannedRef.current = { text: decodedText, time: now };
-          onScan?.(decodedText.trim());
+          await onScan?.(decodedText.trim());
         },
         () => {
           // frame scan miss diabaikan

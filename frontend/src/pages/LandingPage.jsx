@@ -15,6 +15,7 @@ import api from '../services/api';
 import { useAuthStore } from '../stores/useAuthStore';
 import AnimatedBookSpines from '../components/AnimatedBookSpines';
 import BookCard from '../components/BookCard';
+import LibraryScheduleSection, { LibraryScheduleStrip } from '../components/LibrarySchedule';
 
 export default function LandingPage() {
   const { user } = useAuthStore();
@@ -67,6 +68,9 @@ export default function LandingPage() {
             <a href="#kategori" className="hover:text-[#14534B] transition">
               Kategori Prodi
             </a>
+            <a href="#jadwal" className="hover:text-[#14534B] transition">
+              Jadwal Buka
+            </a>
             <a href="#layanan" className="hover:text-[#14534B] transition">
               Layanan
             </a>
@@ -81,20 +85,12 @@ export default function LandingPage() {
                 Dasbor Saya <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             ) : (
-              <>
-                <Link
-                  to="/login"
-                  className="rounded-full border border-stone-300 bg-white px-4 sm:px-5 py-2 text-xs font-bold text-[#1F2937] hover:border-[#14534B] transition"
-                >
-                  Login
-                </Link>
-                <Link
-                  to="/register"
-                  className="rounded-full bg-[#14534B] px-4 sm:px-5 py-2 text-xs font-bold text-white shadow-sm hover:bg-[#0F3F39] transition"
-                >
-                  Daftar Mandiri
-                </Link>
-              </>
+              <Link
+                to="/login"
+                className="rounded-full bg-[#14534B] px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#0F3F39] transition"
+              >
+                Login Mahasiswa
+              </Link>
             )}
           </div>
         </div>
@@ -151,6 +147,11 @@ export default function LandingPage() {
         {/* Interactive Animated Book Spines */}
         <div className="mt-10 sm:mt-14">
           <AnimatedBookSpines books={popularBooks} />
+        </div>
+
+        {/* Status & Jadwal Singkat Perpustakaan */}
+        <div className="mt-10">
+          <LibraryScheduleStrip />
         </div>
       </section>
 
@@ -234,6 +235,9 @@ export default function LandingPage() {
         </div>
       </section>
 
+      {/* Jadwal Operasional Perpustakaan Lengkap */}
+      <LibraryScheduleSection />
+
       {/* Informasi Layanan Perpustakaan */}
       <section id="layanan" className="bg-[#14534B] text-white py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-5 sm:px-8">
@@ -308,9 +312,10 @@ export default function LandingPage() {
             <p className="font-bold uppercase tracking-wider text-[#1F2937]">Akses Cepat</p>
             <div className="flex flex-col gap-1.5">
               <Link to="/catalog" className="hover:text-[#14534B]">Katalog Koleksi Buku</Link>
-              <Link to="/register" className="hover:text-[#14534B]">Registrasi Mandiri Mahasiswa</Link>
+              <a href="#jadwal" className="hover:text-[#14534B]">Jadwal Buka Perpustakaan</a>
+              <Link to="/login" className="hover:text-[#14534B]">Login Mahasiswa</Link>
               <a href="http://localhost:3000/login" className="hover:text-[#14534B]">
-                Portal Admin & Petugas Perpustakaan
+                Portal Admin &amp; Petugas Perpustakaan
               </a>
             </div>
           </div>

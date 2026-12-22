@@ -42,7 +42,7 @@ class Client {
 
     const setCookie = res.headers.get('set-cookie');
     if (setCookie) {
-      const m = setCookie.match(/utb_token=[^;]+/);
+      const m = setCookie.match(/(utb_staff_token|utb_student_token|utb_token)=[^;]+/);
       if (m) this.cookie = m[0];
     }
 

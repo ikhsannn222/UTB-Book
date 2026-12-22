@@ -18,7 +18,7 @@ export function withCorsHeaders(response, request) {
   response.headers.set('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
   response.headers.set(
     'Access-Control-Allow-Headers',
-    'Content-Type, Authorization, X-Requested-With, x-cron-secret'
+    'Content-Type, Authorization, X-Requested-With, x-cron-secret, x-utb-portal'
   );
   return response;
 }

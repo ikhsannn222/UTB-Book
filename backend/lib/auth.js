@@ -2,7 +2,10 @@ import { SignJWT, jwtVerify } from 'jose';
 import { cookies } from 'next/headers';
 import prisma from './prisma';
 
-export const AUTH_COOKIE_NAME = 'utb_token';
+// Pisahkan cookie Staff & Mahasiswa agar bisa login bersamaan di localhost:3000 dan localhost:5173
+export const STAFF_COOKIE_NAME = 'utb_staff_token';
+export const STUDENT_COOKIE_NAME = 'utb_student_token';
+export const LEGACY_COOKIE_NAME = 'utb_token';
 
 function getSecretKey() {
   const secret =
@@ -28,21 +31,60 @@ export async function verifyToken(token) {
   }
 }
 
+export function detectPortalScope(request) {
+  const portalHeader = (request?.headers?.get?.('x-utb-portal') || '').toLowerCase();
+  if (portalHeader === 'staff' || portalHeader === 'student') {
+    return portalHeader;
+  }
+
+  const origin = request?.headers?.get?.('origin') || '';
+  const referer = request?.headers?.get?.('referer') || '';
+  const source = origin || referer;
+
+  if (source.includes(':5173')) return 'student';
+  if (source.includes(':3000')) return 'staff';
+  return 'auto';
+}
+
+async function readCookieValue(request, name) {
+  const reqVal = request?.cookies?.get?.(name)?.value;
+  if (reqVal) return reqVal;
+
+  try {
+    const cookieStore = await cookies();
+    return cookieStore.get(name)?.value || null;
+  } catch {
+    return null;
+  }
+}
+
 export async function getTokenFromRequest(request) {
   const authHeader = request?.headers?.get?.('authorization');
   if (authHeader && authHeader.startsWith('Bearer ')) {
     return authHeader.slice(7).trim();
   }
 
-  const reqCookie = request?.cookies?.get?.(AUTH_COOKIE_NAME)?.value;
-  if (reqCookie) return reqCookie;
+  const scope = detectPortalScope(request);
 
-  try {
-    const cookieStore = await cookies();
-    return cookieStore.get(AUTH_COOKIE_NAME)?.value || null;
-  } catch {
-    return null;
+  if (scope === 'staff') {
+    const staffToken = await readCookieValue(request, STAFF_COOKIE_NAME);
+    if (staffToken) return staffToken;
+    // Fallback legacy cookie hanya jika belum migrasi cookie
+    return readCookieValue(request, LEGACY_COOKIE_NAME);
   }
+
+  if (scope === 'student') {
+    const studentToken = await readCookieValue(request, STUDENT_COOKIE_NAME);
+    if (studentToken) return studentToken;
+    return readCookieValue(request, LEGACY_COOKIE_NAME);
+  }
+
+  // Mode auto (misal script CLI / API client tanpa Origin/header portal)
+  const staff = await readCookieValue(request, STAFF_COOKIE_NAME);
+  if (staff) return staff;
+  const student = await readCookieValue(request, STUDENT_COOKIE_NAME);
+  if (student) return student;
+  return readCookieValue(request, LEGACY_COOKIE_NAME);
 }
 
 export async function getAuthUser(request) {
@@ -96,8 +138,12 @@ export async function requireAuth(request, allowedRoles = []) {
   return { error: null, user };
 }
 
-export function attachAuthCookie(response, token) {
-  response.cookies.set(AUTH_COOKIE_NAME, token, {
+export function attachAuthCookie(response, token, role = 'mahasiswa') {
+  const cookieName = ['admin', 'petugas'].includes(role)
+    ? STAFF_COOKIE_NAME
+    : STUDENT_COOKIE_NAME;
+
+  response.cookies.set(cookieName, token, {
     httpOnly: true,
     sameSite: 'lax',
     secure: process.env.NODE_ENV === 'production',
@@ -107,13 +153,23 @@ export function attachAuthCookie(response, token) {
   return response;
 }
 
-export function clearAuthCookie(response) {
-  response.cookies.set(AUTH_COOKIE_NAME, '', {
+export function clearAuthCookie(response, scope = 'all') {
+  const opts = {
     httpOnly: true,
     sameSite: 'lax',
     secure: process.env.NODE_ENV === 'production',
     path: '/',
     maxAge: 0,
-  });
+  };
+
+  if (scope === 'staff') {
+    response.cookies.set(STAFF_COOKIE_NAME, '', opts);
+  } else if (scope === 'student') {
+    response.cookies.set(STUDENT_COOKIE_NAME, '', opts);
+  } else {
+    response.cookies.set(STAFF_COOKIE_NAME, '', opts);
+    response.cookies.set(STUDENT_COOKIE_NAME, '', opts);
+  }
+  response.cookies.set(LEGACY_COOKIE_NAME, '', opts);
   return response;
 }

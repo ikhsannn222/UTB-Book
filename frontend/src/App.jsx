@@ -7,7 +7,6 @@ import ProtectedRoute from './routes/ProtectedRoute';
 // Code-splitting per halaman agar initial load jauh lebih ringan & cepat
 const LandingPage = lazy(() => import('./pages/LandingPage'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
-const RegisterPage = lazy(() => import('./pages/RegisterPage'));
 const CatalogPage = lazy(() => import('./pages/CatalogPage'));
 const BookDetailPage = lazy(() => import('./pages/BookDetailPage'));
 const BookingsPage = lazy(() => import('./pages/BookingsPage'));
@@ -37,7 +36,7 @@ export default function App() {
       <Routes>
         <Route path="/" element={<LandingPage />} />
         <Route path="/login" element={<LoginPage />} />
-        <Route path="/register" element={<RegisterPage />} />
+        <Route path="/register" element={<Navigate to="/login" replace />} />
 
         <Route element={<StudentLayout />}>
           <Route path="/catalog" element={<CatalogPage />} />

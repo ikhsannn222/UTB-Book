@@ -93,7 +93,19 @@ export async function lookupBookCopyForCirculation(qrRaw) {
     throw new AppError(`Eksemplar buku dengan kode QR "${code}" tidak ditemukan.`, 404);
   }
 
-  return copy;
+  // POIN 3: Sertakan seluruh eksemplar saudara untuk judul yang sama agar petugas melihat kode mana yang dipinjam & mana yang tersisa
+  const siblingCopies = await prisma.bookCopy.findMany({
+    where: { bookId: copy.bookId },
+    select: {
+      id: true,
+      inventoryCode: true,
+      status: true,
+      rackLocation: true,
+    },
+    orderBy: { inventoryCode: 'asc' },
+  });
+
+  return { ...copy, siblingCopies };
 }
 
 /**
@@ -128,7 +140,18 @@ export async function createLoan({ nim, qrCode, petugasId }) {
     });
 
     if (copy.status === 'dipinjam') {
-      throw new AppError('Eksemplar buku ini sedang dipinjam dan belum dikembalikan.', 400);
+      const availableSiblings = await tx.bookCopy.findMany({
+        where: { bookId: copy.bookId, status: 'tersedia' },
+        select: { inventoryCode: true },
+        orderBy: { inventoryCode: 'asc' },
+      });
+      const availableList = availableSiblings.map((c) => c.inventoryCode).join(', ');
+      throw new AppError(
+        availableList
+          ? `Eksemplar ${copy.inventoryCode} sudah dipinjam. Eksemplar lain yang masih tersedia untuk judul ini: ${availableList}.`
+          : `Eksemplar ${copy.inventoryCode} sudah dipinjam dan tidak ada eksemplar tersedia lainnya saat ini.`,
+        400
+      );
     }
 
     if (copy.status === 'rusak_hilang') {

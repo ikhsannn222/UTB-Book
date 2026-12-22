@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { QRCodeSVG } from 'qrcode.react';
@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   BookmarkCheck,
   BookMarked,
+  Download,
   LogOut,
   Save,
   ShieldCheck,
@@ -19,6 +20,7 @@ import { swalConfirm, swalError, swalSuccess } from '../utils/swal';
 export default function ProfilePage() {
   const navigate = useNavigate();
   const { user, summary, fetchMe, logout } = useAuthStore();
+  const qrWrapperRef = useRef(null);
 
   const [name, setName] = useState(user?.name || '');
   const [whatsappNumber, setWhatsappNumber] = useState(user?.whatsappNumber || '');
@@ -52,6 +54,81 @@ export default function ProfilePage() {
       swalError('Gagal Memperbarui Profil', err.message);
     } finally {
       setSaving(false);
+    }
+  };
+
+  // POIN 1: Unduh Kartu QR Anggota sebagai file PNG resolusi tinggi
+  const handleDownloadQr = () => {
+    try {
+      const svgEl = qrWrapperRef.current?.querySelector('svg');
+      if (!svgEl) return swalError('Gagal', 'Elemen QR Code tidak ditemukan.');
+
+      const svgData = new XMLSerializer().serializeToString(svgEl);
+      const svgBlob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
+      const svgUrl = URL.createObjectURL(svgBlob);
+
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 640;
+        canvas.height = 820;
+        const ctx = canvas.getContext('2d');
+
+        // Background kartu
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Header Deep Teal UTB-Book
+        ctx.fillStyle = '#14534B';
+        ctx.fillRect(0, 0, canvas.width, 148);
+
+        ctx.fillStyle = '#F59E0B';
+        ctx.font = 'bold 20px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('KARTU ANGGOTA DIGITAL', canvas.width / 2, 54);
+
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = 'bold 34px Georgia, serif';
+        ctx.fillText('UTB-Book Perpustakaan', canvas.width / 2, 98);
+
+        ctx.fillStyle = '#CCFBF1';
+        ctx.font = '16px sans-serif';
+        ctx.fillText('Universitas Teknologi Bandung', canvas.width / 2, 128);
+
+        // Gambar QR Code di tengah
+        const qrSize = 400;
+        ctx.drawImage(img, (canvas.width - qrSize) / 2, 188, qrSize, qrSize);
+
+        // Identitas Mahasiswa
+        ctx.fillStyle = '#1F2937';
+        ctx.font = 'bold 28px sans-serif';
+        ctx.fillText(user.name, canvas.width / 2, 646);
+
+        ctx.fillStyle = '#14534B';
+        ctx.font = 'bold 26px monospace';
+        ctx.fillText(`NIM: ${user.nim}`, canvas.width / 2, 690);
+
+        ctx.fillStyle = '#6B7280';
+        ctx.font = '16px sans-serif';
+        ctx.fillText('Tunjukkan QR ini ke petugas di Meja Sirkulasi UTB', canvas.width / 2, 745);
+
+        // Border halus
+        ctx.strokeStyle = '#14534B';
+        ctx.lineWidth = 6;
+        ctx.strokeRect(3, 3, canvas.width - 6, canvas.height - 6);
+
+        const pngUrl = canvas.toDataURL('image/png');
+        const link = document.createElement('a');
+        link.href = pngUrl;
+        link.download = `QR-Anggota-UTB-${user.nim}.png`;
+        link.click();
+
+        URL.revokeObjectURL(svgUrl);
+        swalSuccess('QR Berhasil Diunduh', `File QR-Anggota-UTB-${user.nim}.png telah tersimpan.`);
+      };
+      img.src = svgUrl;
+    } catch (err) {
+      swalError('Gagal Mengunduh QR', err.message);
     }
   };
 
@@ -110,8 +187,11 @@ export default function ProfilePage() {
               </span>
             </div>
 
-            {/* QR Code dari NIM Mahasiswa */}
-            <div className="flex flex-col items-center rounded-2xl bg-white p-5 text-[#1F2937] shadow-lg">
+            {/* QR Code dari NIM Mahasiswa + Tombol Unduh PNG (Poin 1) */}
+            <div
+              ref={qrWrapperRef}
+              className="flex flex-col items-center rounded-2xl bg-white p-5 text-[#1F2937] shadow-lg"
+            >
               <QRCodeSVG value={user.nim} size={184} fgColor="#14534B" bgColor="#FFFFFF" />
               <div className="mt-3 flex items-center gap-1.5 font-mono text-sm font-extrabold text-[#14534B]">
                 <QrCode className="h-4 w-4" />
@@ -120,6 +200,13 @@ export default function ProfilePage() {
               <p className="mt-1 text-[11px] text-stone-500 text-center">
                 Arahkan QR ini ke kamera petugas saat peminjaman di Meja Sirkulasi
               </p>
+              <button
+                type="button"
+                onClick={handleDownloadQr}
+                className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#14534B] px-5 py-2 text-xs font-bold text-white hover:bg-[#0F3F39] transition shadow-xs"
+              >
+                <Download className="h-3.5 w-3.5" /> Unduh QR Anggota (PNG)
+              </button>
             </div>
 
             {/* Quota Summary */}
@@ -235,6 +322,7 @@ export default function ProfilePage() {
                 <input
                   type="password"
                   minLength={6}
+                  autoComplete="new-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Minimal 6 karakter"

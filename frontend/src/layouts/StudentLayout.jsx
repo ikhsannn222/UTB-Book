@@ -264,15 +264,9 @@ export default function StudentLayout() {
                 <div className="flex items-center gap-2">
                   <Link
                     to="/login"
-                    className="rounded-full border border-stone-300 bg-white px-4 py-2 text-xs font-bold text-[#1F2937] hover:border-[#14534B]"
+                    className="rounded-full bg-[#14534B] px-5 py-2 text-xs font-bold text-white hover:bg-[#0F3F39] transition-colors"
                   >
                     Masuk
-                  </Link>
-                  <Link
-                    to="/register"
-                    className="rounded-full bg-[#14534B] px-4 py-2 text-xs font-bold text-white hover:bg-[#0F3F39]"
-                  >
-                    Daftar
                   </Link>
                 </div>
               )}

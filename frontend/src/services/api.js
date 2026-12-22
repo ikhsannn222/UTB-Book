@@ -8,6 +8,7 @@ export const api = axios.create({
   withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
+    'x-utb-portal': 'student',
   },
   timeout: 15000,
 });

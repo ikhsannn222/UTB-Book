@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import api from '../services/api';
 import BookCard from '../components/BookCard';
+import { LibraryScheduleStrip } from '../components/LibrarySchedule';
 
 const POPULAR_TAGS = [
   '#Pemrograman',
@@ -113,6 +114,9 @@ export default function CatalogPage() {
           <Lightbulb className="h-4 w-4 text-amber-500" /> Tidak menemukan bukumu? Usulkan Buku
         </Link>
       </div>
+
+      {/* Jadwal Buka Perpustakaan */}
+      <LibraryScheduleStrip />
 
       {/* Filter Bar */}
       <div className="rounded-3xl border border-stone-200/80 bg-white p-5 shadow-soft space-y-4">

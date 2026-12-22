@@ -12,7 +12,7 @@ import {
 import { apiFetch } from '@/components/AdminContext';
 import QrScannerBox from '@/components/QrScannerBox';
 import StatusBadge from '@/components/StatusBadge';
-import { showError, showSuccess } from '@/components/SwalHelper';
+import { showError, showSuccess, showWarning } from '@/components/SwalHelper';
 
 export default function AdminLoansPage() {
   // State Meja Sirkulasi 2-Langkah (Flowchart 2A)
@@ -46,56 +46,164 @@ export default function AdminLoansPage() {
     loadLoans();
   }, [statusFilter]);
 
-  const handleScanMember = async (nim) => {
-    try {
-      const res = await apiFetch(`/api/circulation/member?nim=${encodeURIComponent(nim)}`);
-      setMemberData(res.data);
-      setBookCopy(null);
-      setActiveStep(2);
-    } catch (err) {
-      showError('QR Anggota Tidak Valid', err.message);
-    }
+  const resetDesk = () => {
+    setMemberData(null);
+    setBookCopy(null);
+    setActiveStep(1);
   };
 
-  const handleScanBook = async (code) => {
-    try {
-      const res = await apiFetch(`/api/book-copies/lookup?code=${encodeURIComponent(code)}`);
-      setBookCopy(res.data);
-    } catch (err) {
-      showError('QR Buku Tidak Ditemukan', err.message);
+  // Parser cerdas: mendukung QR NIM murni ("25552011153") maupun QR Tiket Booking ("UTB|NIM|KODE_EKSEMPLAR|BKG-...")
+  const parseScannedValue = (raw) => {
+    const cleaned = String(raw || '').trim();
+    if (cleaned.startsWith('UTB|')) {
+      const parts = cleaned.split('|');
+      return {
+        isTicket: true,
+        nim: (parts[1] || '').trim(),
+        inventoryCode: (parts[2] || '').trim(),
+        bookingCode: (parts[3] || '').trim(),
+      };
     }
+    return { isTicket: false, nim: cleaned, inventoryCode: null, bookingCode: null };
   };
 
-  const handleConfirmLoan = async () => {
-    if (!memberData?.user?.nim || !bookCopy?.inventoryCode) return;
+  // Eksekusi simpan peminjaman + SweetAlert2 detail + auto-clear tampilan meja sirkulasi
+  const executeLoanTransaction = async (studentObj, copyObj) => {
+    if (!studentObj?.nim || !copyObj?.inventoryCode) return;
     setSubmitting(true);
     try {
       const res = await apiFetch('/api/loans', {
         method: 'POST',
         body: JSON.stringify({
-          nim: memberData.user.nim,
-          qrCode: bookCopy.inventoryCode,
+          nim: studentObj.nim,
+          qrCode: copyObj.inventoryCode,
         }),
       });
-      await showSuccess('Peminjaman Berhasil!', res.message);
-      setBookCopy(null);
-      // Segarkan data anggota & daftar pinjaman
-      const updatedMember = await apiFetch(
-        `/api/circulation/member?nim=${encodeURIComponent(memberData.user.nim)}`
+      const dueStr = res.data?.dueDate
+        ? new Date(res.data.dueDate).toLocaleDateString('id-ID', {
+            day: 'numeric',
+            month: 'long',
+            year: 'numeric',
+          })
+        : '7 hari';
+
+      await showSuccess(
+        'Peminjaman Berhasil Dicatat!',
+        `Buku "${copyObj.book.title}" (${copyObj.inventoryCode}) telah dipinjam oleh ${studentObj.name} (NIM: ${studentObj.nim}). Jatuh tempo: ${dueStr}.`
       );
-      setMemberData(updatedMember.data);
+
+      // Kosongkan / clear tampilan meja sirkulasi agar siap transaksi berikutnya
+      resetDesk();
       loadLoans();
     } catch (err) {
-      showError('Peminjaman Ditolak', err.message);
+      await showError('Peminjaman Ditolak', err.message);
+      setBookCopy(null);
     } finally {
       setSubmitting(false);
     }
   };
 
-  const resetDesk = () => {
-    setMemberData(null);
-    setBookCopy(null);
-    setActiveStep(1);
+  const handleScanMember = async (rawValue) => {
+    const parsed = parseScannedValue(rawValue);
+    try {
+      const res = await apiFetch(`/api/circulation/member?nim=${encodeURIComponent(parsed.nim)}`);
+      setMemberData(res.data);
+      setBookCopy(null);
+      setActiveStep(2);
+
+      // Jika QR yang di-scan adalah QR Tiket Booking (memuat NIM + Kode Buku),
+      // otomatis muat detail judul & kode eksemplar bukunya di Step 2 (siap dikonfirmasi atau di-scan fisik)
+      if (parsed.inventoryCode) {
+        const copyRes = await apiFetch(
+          `/api/book-copies/lookup?code=${encodeURIComponent(parsed.inventoryCode)}`
+        );
+        setBookCopy(copyRes.data);
+      }
+    } catch (err) {
+      showError('QR Anggota / Tiket Tidak Valid', err.message);
+    }
+  };
+
+  // Saat Scan QR Fisik Buku di Step 2 (autoSubmit = true) atau klik Pilih dari daftar booking (autoSubmit = false)
+  const handleLookupBook = async (rawValue, { autoSubmit = true } = {}) => {
+    const parsed = parseScannedValue(rawValue);
+    const code = parsed.inventoryCode || String(rawValue || '').trim();
+    if (!code) return;
+
+    try {
+      const res = await apiFetch(`/api/book-copies/lookup?code=${encodeURIComponent(code)}`);
+      const copy = res.data;
+      setBookCopy(copy);
+
+      // 1. Jika buku sudah dipinjam -> langsung SweetAlert info peminjam + sisa kode tersedia -> clear kartu buku
+      if (copy.status === 'dipinjam') {
+        const borrower = copy.loans?.[0]?.user;
+        const availCodes = (copy.siblingCopies || [])
+          .filter((s) => s.status === 'tersedia')
+          .map((s) => s.inventoryCode)
+          .join(', ');
+        const borrowerInfo = borrower
+          ? `oleh ${borrower.name} (NIM: ${borrower.nim})`
+          : 'oleh mahasiswa lain';
+        const availInfo = availCodes
+          ? ` Eksemplar lain yang masih tersedia: ${availCodes}.`
+          : '';
+
+        await showWarning(
+          'Buku Sedang Dipinjam',
+          `Buku "${copy.book.title}" (${copy.inventoryCode}) sudah dipinjam ${borrowerInfo}.${availInfo}`
+        );
+        setBookCopy(null);
+        return;
+      }
+
+      // 2. Jika buku rusak/hilang -> SweetAlert -> clear
+      if (copy.status === 'rusak_hilang') {
+        await showError(
+          'Eksemplar Tidak Tersedia',
+          `Buku "${copy.book.title}" (${copy.inventoryCode}) berstatus Rusak/Hilang dan tidak dapat dipinjam.`
+        );
+        setBookCopy(null);
+        return;
+      }
+
+      // 3. Jika sedang dibooking oleh mahasiswa lain -> SweetAlert -> clear
+      if (copy.status === 'dibooking') {
+        const bookingOwner = copy.bookings?.[0]?.user;
+        if (bookingOwner && memberData?.user && bookingOwner.id !== memberData.user.id) {
+          await showWarning(
+            'Buku Sedang Dibooking Mahasiswa Lain',
+            `Buku "${copy.book.title}" (${copy.inventoryCode}) sedang dibooking oleh ${bookingOwner.name} (NIM: ${bookingOwner.nim}).`
+          );
+          setBookCopy(null);
+          return;
+        }
+      }
+
+      // 4. Jika di-scan langsung lewat kamera / input Step 2 dan siap dipinjam -> langsung catat peminjaman + SweetAlert + clear!
+      if (autoSubmit && memberData?.user) {
+        await executeLoanTransaction(memberData.user, copy);
+      }
+    } catch (err) {
+      await showError('QR Buku Tidak Ditemukan', err.message);
+      setBookCopy(null);
+    }
+  };
+
+  const handleConfirmLoan = async () => {
+    if (!memberData?.user || !bookCopy) return;
+    if (bookCopy.status === 'dipinjam') {
+      const borrower = bookCopy.loans?.[0]?.user;
+      await showWarning(
+        'Buku Sedang Dipinjam',
+        `Buku "${bookCopy.book.title}" (${bookCopy.inventoryCode}) sudah dipinjam${
+          borrower ? ` oleh ${borrower.name} (NIM: ${borrower.nim})` : ''
+        }.`
+      );
+      setBookCopy(null);
+      return;
+    }
+    await executeLoanTransaction(memberData.user, bookCopy);
   };
 
   return (
@@ -105,10 +213,10 @@ export default function AdminLoansPage() {
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-4">
           <div>
             <span className="inline-block rounded-full bg-[#E6F2F0] px-2.5 py-0.5 text-[11px] font-bold text-[#14534B]">
-              Meja Sirkulasi Hybrid (Booking & Datang Langsung)
+              Meja Sirkulasi Hybrid (Booking &amp; Datang Langsung)
             </span>
             <h2 className="mt-1 text-lg font-bold text-[#1F2937]">
-              Scan QR Anggota & QR Eksemplar Buku
+              Scan QR Anggota &amp; QR Eksemplar Buku
             </h2>
           </div>
           {(memberData || bookCopy) && (
@@ -140,7 +248,7 @@ export default function AdminLoansPage() {
               {memberData && (
                 <button
                   type="button"
-                  onClick={() => setActiveStep(1)}
+                  onClick={resetDesk}
                   className="text-xs font-semibold text-[#14534B] hover:underline"
                 >
                   Ganti Mahasiswa
@@ -150,9 +258,9 @@ export default function AdminLoansPage() {
 
             {activeStep === 1 ? (
               <QrScannerBox
-                label="Kamera / Input NIM Mahasiswa"
-                activeHint="Scan QR di HP mahasiswa atau ketik NIM (contoh: 25552011153)"
-                placeholder="Ketik NIM mahasiswa (misal: 25552011153)"
+                label="Kamera / Input QR Anggota atau Tiket Booking"
+                activeHint="Scan QR Profil (NIM) atau QR Tiket Booking (otomatis mendeteksi NIM + Judul & Kode Buku)"
+                placeholder="Ketik NIM (misal: 25552011153) atau scan QR Tiket"
                 onScan={handleScanMember}
               />
             ) : (
@@ -205,24 +313,52 @@ export default function AdminLoansPage() {
                   {memberData.activeBookings.length > 0 && (
                     <div>
                       <p className="text-xs font-bold text-stone-600 mb-1.5">
-                        Booking Aktif Mahasiswa (klik untuk pilih cepat):
+                        Buku yang Sedang Dibooking Mahasiswa (Judul &amp; Kode Eksemplar):
                       </p>
                       <div className="space-y-1.5">
                         {memberData.activeBookings.map((bk) => (
                           <button
                             key={bk.id}
                             type="button"
-                            onClick={() => handleScanBook(bk.bookCopy.inventoryCode)}
+                            onClick={() =>
+                              handleLookupBook(bk.bookCopy.inventoryCode, { autoSubmit: false })
+                            }
                             className="flex w-full items-center justify-between rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 text-left text-xs hover:bg-amber-100/70 transition"
                           >
                             <div>
                               <p className="font-bold text-[#1F2937]">{bk.bookCopy.book.title}</p>
-                              <p className="font-mono text-amber-800">{bk.bookCopy.inventoryCode}</p>
+                              <p className="font-mono text-amber-800">
+                                Kode: {bk.bookCopy.inventoryCode} • {bk.bookingCode}
+                              </p>
                             </div>
-                            <span className="rounded-lg bg-amber-500 px-2 py-1 font-bold text-white">
+                            <span className="rounded-lg bg-amber-500 px-2.5 py-1 font-bold text-white">
                               Pilih
                             </span>
                           </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {memberData.activeLoans.length > 0 && (
+                    <div>
+                      <p className="text-xs font-bold text-stone-600 mb-1.5">
+                        Buku yang Sedang Dipinjam Saat Ini:
+                      </p>
+                      <div className="space-y-1">
+                        {memberData.activeLoans.map((ln) => (
+                          <div
+                            key={ln.id}
+                            className="flex items-center justify-between rounded-xl border border-blue-100 bg-blue-50/60 px-3 py-2 text-xs"
+                          >
+                            <div>
+                              <p className="font-semibold text-[#1F2937]">{ln.bookCopy.book.title}</p>
+                              <p className="font-mono text-[11px] text-blue-700">
+                                {ln.bookCopy.inventoryCode}
+                              </p>
+                            </div>
+                            <StatusBadge status={ln.status} />
+                          </div>
                         ))}
                       </div>
                     </div>
@@ -249,9 +385,10 @@ export default function AdminLoansPage() {
               <div className="space-y-4">
                 <QrScannerBox
                   label="Kamera / Input Kode Eksemplar"
-                  activeHint="Scan stiker QR pada fisik buku (contoh: UTB-BK01-001)"
-                  placeholder="Ketik kode eksemplar (misal: UTB-BK02-002)"
-                  onScan={handleScanBook}
+                  activeHint="Scan stiker QR fisik buku — peminjaman langsung dicatat otomatis & muncul notifikasi"
+                  placeholder="Ketik kode eksemplar (misal: UTB-BK13-001)"
+                  disabled={submitting}
+                  onScan={(code) => handleLookupBook(code, { autoSubmit: true })}
                 />
 
                 {bookCopy && (
@@ -281,14 +418,60 @@ export default function AdminLoansPage() {
                       </div>
                     )}
 
+                    {/* Daftar status seluruh kode unik eksemplar untuk judul yang sama */}
+                    {Array.isArray(bookCopy.siblingCopies) && bookCopy.siblingCopies.length > 1 && (
+                      <div className="rounded-xl border border-stone-200 bg-[#FBF9F5] p-3 space-y-2">
+                        <p className="text-[11px] font-bold uppercase tracking-wide text-stone-500">
+                          Daftar Kode Eksemplar untuk Judul Ini ({bookCopy.siblingCopies.length} eksemplar):
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {bookCopy.siblingCopies.map((sib) => {
+                            const isCurrent = sib.inventoryCode === bookCopy.inventoryCode;
+                            return (
+                              <button
+                                key={sib.id}
+                                type="button"
+                                onClick={() =>
+                                  !isCurrent &&
+                                  handleLookupBook(sib.inventoryCode, { autoSubmit: false })
+                                }
+                                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-mono font-bold transition ${
+                                  isCurrent
+                                    ? 'border-[#14534B] bg-[#14534B] text-white'
+                                    : sib.status === 'tersedia'
+                                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:border-emerald-400'
+                                    : 'border-stone-200 bg-white text-stone-500'
+                                }`}
+                              >
+                                <span>{sib.inventoryCode}</span>
+                                <span className="font-sans text-[10px] font-semibold opacity-90">
+                                  (
+                                  {sib.status === 'tersedia'
+                                    ? 'Tersedia'
+                                    : sib.status === 'dipinjam'
+                                    ? 'Dipinjam'
+                                    : sib.status === 'dibooking'
+                                    ? 'Dibooking'
+                                    : 'Rusak'}
+                                  )
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
                     <button
                       type="button"
                       disabled={submitting}
                       onClick={handleConfirmLoan}
-                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#14534B] py-3 text-sm font-bold text-white shadow-md hover:bg-[#0F3F39] disabled:opacity-50 transition"
+                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#14534B] py-3 text-sm font-bold text-white shadow-md hover:bg-[#0F3F39] disabled:opacity-45 transition"
                     >
                       <CheckCircle2 className="h-4 w-4" />
-                      {submitting ? 'Memproses...' : 'Konfirmasi Peminjaman (Durasi 7 Hari)'}
+                      {submitting
+                        ? 'Memproses...'
+                        : `Konfirmasi Peminjaman (${bookCopy.inventoryCode})`}
                     </button>
                   </div>
                 )}
@@ -327,7 +510,7 @@ export default function AdminLoansPage() {
               onChange={(e) => setStatusFilter(e.target.value)}
               className="rounded-xl border border-stone-200 bg-[#FBF9F5] px-3 py-2 text-xs"
             >
-              <option value="open">Aktif & Terlambat</option>
+              <option value="open">Aktif &amp; Terlambat</option>
               <option value="aktif">Aktif Saja</option>
               <option value="terlambat">Terlambat</option>
               <option value="kembali">Sudah Kembali</option>
@@ -347,7 +530,7 @@ export default function AdminLoansPage() {
             <thead>
               <tr className="border-b border-stone-200 bg-[#FBF9F5] text-xs font-bold uppercase text-stone-500">
                 <th className="px-5 py-3">Mahasiswa</th>
-                <th className="px-4 py-3">Buku & Kode QR</th>
+                <th className="px-4 py-3">Buku &amp; Kode QR</th>
                 <th className="px-4 py-3">Tgl Pinjam</th>
                 <th className="px-4 py-3">Jatuh Tempo</th>
                 <th className="px-4 py-3">Perpanjangan</th>

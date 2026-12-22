@@ -4,6 +4,7 @@ import { getAuthUser, requireAuth } from '@/lib/auth';
 import { bookSchema } from '@/modules/validators';
 import { expireOverdueBookings } from '@/services/bookingService';
 import { checkReviewEligibility } from '@/services/reviewService';
+import { getBusinessRules } from '@/services/settingsService';
 
 export async function OPTIONS(request) {
   return optionsResponse(request);
@@ -58,21 +59,29 @@ export async function GET(request, context) {
 
     let userContext = null;
     if (currentUser && currentUser.role === 'mahasiswa') {
-      const [eligibility, activeBooking, activeLoan] = await Promise.all([
-        checkReviewEligibility({ userId: currentUser.id, bookId }),
-        prisma.booking.findFirst({
-          where: { userId: currentUser.id, status: 'aktif', bookCopy: { bookId } },
-          include: { bookCopy: true },
-        }),
-        prisma.loan.findFirst({
-          where: {
-            userId: currentUser.id,
-            status: { in: ['aktif', 'terlambat'] },
-            bookCopy: { bookId },
-          },
-          include: { bookCopy: true },
-        }),
-      ]);
+      const [rules, eligibility, activeBooking, activeLoan, activeLoansCount, activeBookingsCount] =
+        await Promise.all([
+          getBusinessRules(),
+          checkReviewEligibility({ userId: currentUser.id, bookId }),
+          prisma.booking.findFirst({
+            where: { userId: currentUser.id, status: 'aktif', bookCopy: { bookId } },
+            include: { bookCopy: true },
+          }),
+          prisma.loan.findFirst({
+            where: {
+              userId: currentUser.id,
+              status: { in: ['aktif', 'terlambat'] },
+              bookCopy: { bookId },
+            },
+            include: { bookCopy: true },
+          }),
+          prisma.loan.count({
+            where: { userId: currentUser.id, status: { in: ['aktif', 'terlambat'] } },
+          }),
+          prisma.booking.count({
+            where: { userId: currentUser.id, status: 'aktif' },
+          }),
+        ]);
 
       const waitlistIdx = book.waitlists.findIndex((w) => w.userId === currentUser.id);
       userContext = {
@@ -81,6 +90,12 @@ export async function GET(request, context) {
         myReview: eligibility.existingReview,
         activeBooking,
         activeLoan,
+        isBlocked: currentUser.isBlocked,
+        quotaUsed: activeLoansCount + activeBookingsCount,
+        quotaMax: rules.max_active_books,
+        quotaRemaining: Math.max(rules.max_active_books - (activeLoansCount + activeBookingsCount), 0),
+        activeLoansCount,
+        activeBookingsCount,
         inWaitingList: waitlistIdx !== -1,
         waitingListPosition: waitlistIdx !== -1 ? waitlistIdx + 1 : null,
         waitingListId: waitlistIdx !== -1 ? book.waitlists[waitlistIdx].id : null,

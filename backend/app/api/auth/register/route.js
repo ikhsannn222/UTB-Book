@@ -70,7 +70,7 @@ export async function POST(request) {
       undefined,
       request
     );
-    return attachAuthCookie(response, token);
+    return attachAuthCookie(response, token, user.role);
   } catch (err) {
     return handleRouteError(err, request);
   }
